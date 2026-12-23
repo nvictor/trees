@@ -12,6 +12,6 @@ Choose the folder that holds your repositories. The ones with something to commi
 - Open conflicts in your editor, then continue or abort the merge.
 - Trees fetches in the background, but never pulls by itself, never force pushes, and asks before it merges or rebases.
 - Choose a font, weight and text size in Settings, or press Command-Plus and Command-Minus to change the size.
-- Uses the Git already on your Mac, with your settings and credentials.
+- Uses the Git already on your Mac, with your settings and credentials. If a host needs a sign-in, Trees asks once and Git saves it. For GitHub, it can also use the sign-in of the GitHub CLI.
 
 Requires macOS 15.5 or later and Apple Silicon.

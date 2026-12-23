@@ -62,6 +62,7 @@ final class AppModel {
     /// The last thing that was done, shown in the title bar for a moment.
     private(set) var note: String?
     var failure: Failure?
+    var signInRequest: SignInRequest?
     var query = ""
     /// The repository the menu shortcuts act on.
     var selectedID: String?
@@ -238,6 +239,31 @@ final class AppModel {
             await model.read(id)
         }
         if !Task.isCancelled { lastFetch = .now }
+    }
+
+    // MARK: Signing in
+
+    func askToSignIn(to host: String, for items: [RepoItem]) {
+        Task {
+            var username: String?
+            for item in items where username == nil { username = await item.repo.remoteUser(git) }
+            signInRequest = SignInRequest(host: host, items: items, username: username ?? "")
+        }
+    }
+
+    /// Returns what went wrong, or nil when the sign-in works.
+    func signIn(_ request: SignInRequest, username: String, password: String) async -> String? {
+        do {
+            let failures = try await SignIn.run(request.items.map(\.repo), username: username, password: password, git)
+            for item in request.items { update(item.id) { $0.fetchError = failures[item.id] } }
+            say("Signed in to \(request.host)")
+            await forEach(request.items.map(\.id)) { await $0.read($1) }
+            return nil
+        } catch {
+            let problem = FetchProblem(error.localizedDescription)
+            if problem.isSignIn { return "\(request.host) did not accept this user name and token." }
+            return [problem.title, problem.hint].compactMap(\.self).joined(separator: ". ")
+        }
     }
 
     // MARK: Actions

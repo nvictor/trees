@@ -32,6 +32,7 @@ struct MainView: View {
             model.add(urls)
             return true
         }
+        .sheet(item: $model.signInRequest) { SignInView(request: $0).environment(\.appFont, appFont) }
         .alert(model.failure?.title ?? "", isPresented: Binding { model.failure != nil } set: { if !$0 { model.failure = nil } }) {
             Button("OK") {}
         } message: {

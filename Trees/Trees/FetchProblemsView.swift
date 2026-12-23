@@ -16,6 +16,15 @@ struct FetchProblemsView: View {
                             Text(problem.title)
                             if let hint = problem.hint { Text(hint).appFont(.detail).foregroundStyle(.secondary) }
                             VStack(spacing: 0) { ForEach(items) { row($0) } }.padding(.top, 4)
+                            if let host = problem.signInHost {
+                                Button("Sign In…") {
+                                    isPresented = false
+                                    model.askToSignIn(to: host, for: items)
+                                }
+                                .buttonStyle(PillStyle(fill: .accentColor, ink: .onAccent))
+                                .help("Sign in to \(host) once for all of these")
+                                .padding(.top, 6)
+                            }
                         }
                         .fixedSize(horizontal: false, vertical: true)
                     }
@@ -29,7 +38,7 @@ struct FetchProblemsView: View {
                 isPresented = false
                 model.refresh()
             }
-            .buttonStyle(PillStyle(fill: .accentColor, ink: .onAccent))
+            .buttonStyle(PillStyle(fill: .clear, ink: .primary))
             .help("Fetch every repository again (⌘R)")
             .disabled(model.isFetching)
         }

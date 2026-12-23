@@ -109,7 +109,7 @@ public struct Repository: Identifiable, Hashable, Sendable {
     // MARK: Changing
 
     public func fetch(_ git: Git) async throws {
-        try await git.run(["fetch", "--quiet"], in: url, timeout: 60)
+        try await git.runOnline(["fetch", "--quiet"], in: url, timeout: 60)
     }
 
     public func pull(_ git: Git, mode: PullMode = .fastForward) async throws {
@@ -119,7 +119,7 @@ public struct Repository: Identifiable, Hashable, Sendable {
             case .merge: ["--no-rebase", "--ff", "--no-edit"]
             case .rebase: ["--rebase"]
             }
-        try await git.run(["pull", "--quiet"] + flags, in: url)
+        try await git.runOnline(["pull", "--quiet"] + flags, in: url)
     }
 
     /// Pushes the current branch, and only that branch. Publishes it when it has no remote branch. Never forces.
@@ -129,9 +129,9 @@ public struct Repository: Identifiable, Hashable, Sendable {
         if status.upstream != nil {
             let remote = try await git.text(["config", "branch.\(branch).remote"], in: url)
             let target = try await git.text(["config", "branch.\(branch).merge"], in: url)
-            try await git.run(["push", "--quiet", remote, "HEAD:\(target)"], in: url)
+            try await git.runOnline(["push", "--quiet", remote, "HEAD:\(target)"], in: url)
         } else {
-            try await git.run(["push", "--quiet", "--set-upstream", try await remoteName(git), "HEAD:refs/heads/\(branch)"], in: url)
+            try await git.runOnline(["push", "--quiet", "--set-upstream", try await remoteName(git), "HEAD:refs/heads/\(branch)"], in: url)
         }
     }
 

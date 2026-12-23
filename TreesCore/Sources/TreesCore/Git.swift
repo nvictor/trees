@@ -6,13 +6,16 @@ public struct GitError: LocalizedError, Sendable, Equatable {
     public var errorDescription: String? { message }
 }
 
-/// Runs the installed Git. Trees never handles credentials: Git uses the helpers and SSH keys already set up,
+/// Runs the installed Git. Git uses the credential helpers and SSH keys already set up,
 /// and is told to fail rather than ask, because there is no terminal to answer in.
 public struct Git: Sendable {
     public let executable: URL
     private let environment: [String: String]
+    /// Asked for a sign-in when Git has none. The GitHub CLI answers for the hosts it is signed in to.
+    private let fallbackHelper: String?
 
-    public init(executable: URL? = nil, extraEnvironment: [String: String] = [:]) {
+    public init(executable: URL? = nil, fallbackHelper: String? = Git.gitHubHelper, extraEnvironment: [String: String] = [:]) {
+        self.fallbackHelper = fallbackHelper
         let candidates = ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"]
         self.executable = executable ?? URL(fileURLWithPath: candidates.first(where: FileManager.default.isExecutableFile) ?? "/usr/bin/git")
         var environment = ProcessInfo.processInfo.environment
@@ -30,6 +33,24 @@ public struct Git: Sendable {
         for key in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] { environment[key] = nil }
         environment.merge(extraEnvironment) { $1 }
         self.environment = environment
+    }
+
+    public static let gitHubHelper = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"].first(where: FileManager.default.isExecutableFile).map { "!\($0) auth git-credential" }
+
+    /// Runs a command that talks to a remote. Tries again with the fallback sign-in when Git's own is missing or refused.
+    /// The other helpers are left out of that second try, so Git does not copy the fallback sign-in into them.
+    public func runOnline(_ arguments: [String], in directory: URL, timeout: TimeInterval? = nil) async throws {
+        do {
+            try await run(arguments, in: directory, timeout: timeout)
+        } catch let error as GitError {
+            guard let fallbackHelper, FetchProblem(error.message).isSignIn else { throw error }
+            do {
+                try await run(["-c", "credential.helper=", "-c", "credential.helper=\(fallbackHelper)"] + arguments, in: directory, timeout: timeout)
+            } catch let second as GitError {
+                // Without a second sign-in the first message is the one that explains it.
+                throw FetchProblem(second.message).isSignIn ? error : second
+            }
+        }
     }
 
     @discardableResult
