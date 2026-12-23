@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
+<title>Trees</title><desc>Three trees growing from one trunk, drawn as a git graph.</desc>
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0.6" y2="1"><stop stop-color="#2C8F63"/><stop offset="1" stop-color="#0B3B35"/></linearGradient>
+<linearGradient id="hill" x1="0" y1="0" x2="0.4" y2="1"><stop stop-color="#7FD08A"/><stop offset="1" stop-color="#2C9268"/></linearGradient>
+<linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFF6DC"/><stop offset="1" stop-color="#EBD3A0"/></linearGradient>
+<linearGradient id="a" x1="0" y1="0" x2="0.7" y2="1"><stop stop-color="#F0FFD0"/><stop offset="1" stop-color="#A5E27C"/></linearGradient>
+<linearGradient id="b" x1="0" y1="0" x2="0.7" y2="1"><stop stop-color="#B9F2C4"/><stop offset="1" stop-color="#54C48A"/></linearGradient>
+<linearGradient id="c" x1="0" y1="0" x2="0.7" y2="1"><stop stop-color="#FFD98A"/><stop offset="1" stop-color="#FF9A3D"/></linearGradient>
+<clipPath id="s"><rect x="24" y="24" width="464" height="464" rx="104"/></clipPath>
+</defs>
+<rect x="24" y="30" width="464" height="464" rx="104" fill="#072B28"/>
+<rect x="24" y="24" width="464" height="464" rx="104" fill="url(#sky)"/>
+<g clip-path="url(#s)">
+<path d="M24 392 Q130 344 256 366 T488 350 V488 H24Z" fill="#1C6E55"/>
+<g transform="translate(6 9)" fill="none" stroke="#08322E" stroke-width="30" stroke-linecap="round" opacity=".55"><path d="M256 440V160M256 392C256 330 130 350 130 262M256 340C256 300 396 316 396 238"/></g>
+<g fill="none" stroke="url(#wood)" stroke-width="30" stroke-linecap="round"><path d="M256 392C256 330 130 350 130 262"/><path d="M256 340C256 300 396 316 396 238"/></g>
+<path d="M241 160H271V450H241Z" fill="url(#wood)"/>
+<g fill="#08322E" opacity=".5"><circle cx="262" cy="165" r="84"/><circle cx="136" cy="261" r="58"/><circle cx="402" cy="241" r="58"/></g>
+<circle cx="256" cy="156" r="84" fill="url(#a)"/><path d="M256 72a84 84 0 0 1 0 168Z" fill="#5DB65E" opacity=".45"/>
+<circle cx="130" cy="252" r="58" fill="url(#b)"/><path d="M130 194a58 58 0 0 1 0 116Z" fill="#1F8E68" opacity=".45"/>
+<circle cx="396" cy="232" r="58" fill="url(#c)"/><path d="M396 174a58 58 0 0 1 0 116Z" fill="#E0641F" opacity=".45"/>
+<path d="M24 436 Q140 392 262 416 T488 400 V488 H24Z" fill="url(#hill)"/>
+</g></svg>
