@@ -3,12 +3,12 @@ import TreesCore
 
 struct MainView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(AppFont.familyKey) private var fontFamily = ""
     @AppStorage(AppFont.sizeKey) private var fontSize = AppFont.defaultSize
     @AppStorage(AppFont.weightKey) private var fontWeight = TextWeight.regular
-    @Namespace private var icons
     @FocusState private var isSearching: Bool
+    @FocusState private var isBrowsing: Bool
+    @State private var width: CGFloat = 0
 
     private var appFont: AppFont { AppFont(family: fontFamily, size: fontSize, weight: fontWeight) }
 
@@ -26,6 +26,10 @@ struct MainView: View {
         .frame(minWidth: 380, minHeight: 320)
         .searchable(text: $model.query, placement: .toolbar, prompt: "Search")
         .searchFocused($isSearching)
+        .onSubmit(of: .search) {
+            model.selectedID = rows.first?.first
+            isBrowsing = true
+        }
         .focusedSceneValue(\.search, $isSearching)
         .containerBackground(Color.window, for: .window)
         .dropDestination(for: URL.self) { urls, _ in
@@ -59,7 +63,7 @@ struct MainView: View {
                     Button("Choose Another Folder…") { model.chooseFolders() }
                 }
             } else {
-                ProgressView()
+                Text("Looking for repositories…").appFont(.body).foregroundStyle(.secondary)
             }
         } else if model.cards.isEmpty && model.tiles.isEmpty {
             ContentUnavailableView {
@@ -73,21 +77,76 @@ struct MainView: View {
     }
 
     private var repositories: some View {
-        ScrollView {
+        ScrollViewReader { scroll in ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if model.cards.isEmpty && model.query.isEmpty && !model.isReading { AllPushed() }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 290 * appFont.layoutScale), spacing: 14)], spacing: 14) {
-                    ForEach(model.cards) { RepoCard(item: $0, icons: icons) }
+                    ForEach(model.cards) { RepoCard(item: $0) }
                 }
                 // Without a fetch there is no telling whether these are up to date.
                 tiles("No local work, could not be fetched", model.tiles.filter { $0.fetchError != nil })
                 tiles("Up to date", model.tiles.filter { $0.fetchError == nil })
             }
             .padding(EdgeInsets(top: 8, leading: 20, bottom: 20, trailing: 20))
-            // Follows the repositories, not the search, whose results appear at once.
-            .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: model.items.filter(\.isCard).map(\.id))
         }
         .background { Color.clear.contentShape(.rect).onTapGesture { model.selectedID = nil } }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .focusable()
+        .focusEffectDisabled()
+        .focused($isBrowsing)
+        .onMoveCommand { move($0, scroll) }
+        .onKeyPress(.return) {
+            guard let item = model.selected else { return .ignored }
+            model.openInEditor(item)
+            return .handled
+        }
+        .onKeyPress(.escape) {
+            guard model.selectedID != nil else { return .ignored }
+            model.selectedID = nil
+            return .handled
+        }
+        .onAppear { isBrowsing = true }
+        }
+    }
+
+    /// The repositories as they are laid out, for the arrow keys.
+    private var rows: [[String]] {
+        func split(_ items: [RepoItem], minimum: CGFloat, spacing: CGFloat) -> [[String]] {
+            let columns = max(1, Int((width - 40 + spacing) / (minimum * appFont.layoutScale + spacing)))
+            return stride(from: 0, to: items.count, by: columns).map { items[$0..<min($0 + columns, items.count)].map(\.id) }
+        }
+        return split(model.cards, minimum: 290, spacing: 14)
+            + split(model.tiles.filter { $0.fetchError != nil }, minimum: 84, spacing: 4)
+            + split(model.tiles.filter { $0.fetchError == nil }, minimum: 84, spacing: 4)
+    }
+
+    private func move(_ direction: MoveCommandDirection, _ scroll: ScrollViewProxy) {
+        let rows = rows
+        guard let first = rows.first?.first else { return }
+        guard let selected = model.selectedID, let row = rows.firstIndex(where: { $0.contains(selected) }), let column = rows[row].firstIndex(of: selected) else {
+            model.selectedID = first
+            return
+        }
+        let all = rows.flatMap(\.self), place = all.firstIndex(of: selected) ?? 0
+        switch direction {
+        case .left: model.selectedID = all[max(place - 1, 0)]
+        case .right: model.selectedID = all[min(place + 1, all.count - 1)]
+        case .up, .down:
+            let next = row + (direction == .up ? -1 : 1)
+            guard rows.indices.contains(next) else { return }
+            // Cards and icons have different widths. Go to the one above or below, not the one with the same number.
+            let cards = model.cards.count
+            func center(_ row: Int, _ column: Int) -> CGFloat {
+                let isCard = rows[..<row].joined().count < cards
+                let (minimum, spacing): (CGFloat, CGFloat) = isCard ? (290, 14) : (84, 4)
+                let columns = max(1, ((width - 40 + spacing) / (minimum * appFont.layoutScale + spacing)).rounded(.down))
+                return (CGFloat(column) + 0.5) / columns
+            }
+            let from = center(row, column)
+            model.selectedID = rows[next].indices.min { abs(center(next, $0) - from) < abs(center(next, $1) - from) }.map { rows[next][$0] }
+        @unknown default: return
+        }
+        if let id = model.selectedID { scroll.scrollTo(id) }
     }
 
     @ViewBuilder private func tiles(_ title: String, _ items: [RepoItem]) -> some View {
@@ -98,7 +157,7 @@ struct MainView: View {
                 .padding(EdgeInsets(top: 22, leading: 4, bottom: 8, trailing: 0))
                 .accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 84 * appFont.layoutScale), spacing: 4)], spacing: 4) {
-                ForEach(items) { RepoTile(item: $0, icons: icons) }
+                ForEach(items) { RepoTile(item: $0) }
             }
         }
     }

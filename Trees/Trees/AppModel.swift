@@ -74,6 +74,7 @@ final class AppModel {
     private var scan: Task<Void, Never>?
     private var fetchLoop: Task<Void, Never>?
     private var noteTimer: Task<Void, Never>?
+    private var lastFinish = Date.distantPast
     private var reading: Set<String> = []
     private var readAgain: Set<String> = []
 
@@ -276,6 +277,7 @@ final class AppModel {
         let result = await Result { try await work(item.repo, git) }
         await read(item.id)
         update(item.id) { $0.activity = nil }
+        lastFinish = .now
         switch result {
         case .success:
             say(done)
@@ -288,6 +290,10 @@ final class AppModel {
             return false
         }
     }
+
+    /// A finished card leaves and the next one takes its place under the pointer.
+    /// Ignores the second half of a double-click, which would act on the wrong repository.
+    var isSettling: Bool { Date.now.timeIntervalSince(lastFinish) < 0.6 }
 
     private func say(_ text: String) {
         note = text

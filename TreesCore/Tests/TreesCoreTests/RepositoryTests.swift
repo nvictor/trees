@@ -55,6 +55,20 @@ final class Sandbox {
 }
 
 @Suite struct StatusTests {
+    @Test func namesTheCommitsWaitingToMove() async throws {
+        let box = try await Sandbox()
+        try box.write("b.txt", "mine\n")
+        try await box.commitAll("Mine: first")
+        try await box.remoteChange()
+        try await box.repo.fetch(box.git)
+        let status = try await box.status()
+        #expect(status.outgoing == ["Mine: first"])
+        #expect(status.incoming == ["remote"])
+        try await box.git.run(["switch", "--quiet", "-c", "new"], in: box.repo.url)
+        #expect(try await box.status().outgoing == ["Mine: first"])
+        #expect(try await box.status().incoming.isEmpty)
+    }
+
     @Test func cleanRepositoryNeedsNothing() async throws {
         let status = try await Sandbox().status()
         #expect(status.branch == "main")

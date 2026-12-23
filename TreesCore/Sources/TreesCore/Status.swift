@@ -46,6 +46,9 @@ public struct RepoStatus: Equatable, Sendable {
     public var ahead = 0
     /// Commits to pull, as of the last fetch.
     public var behind = 0
+    /// The newest commit messages to pull and to push, at most five each.
+    public var incoming: [String] = []
+    public var outgoing: [String] = []
     public var files: [ChangedFile] = []
     public var operation: Operation?
     /// Conflicted files that still need work in an editor.

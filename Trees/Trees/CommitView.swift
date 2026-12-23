@@ -67,7 +67,12 @@ struct CommitView: View {
                 .labelsHidden()
                 .accessibilityLabel("Include \(file.path)")
             Button { model.open([file.path], of: item) } label: {
-                Text((file.path as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle).padding(.horizontal, 5).frame(height: rowHeight - 4)
+                HStack(spacing: 6) {
+                    Text((file.path as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle).layoutPriority(1)
+                    // The folder tells files with the same name apart.
+                    Text((file.path as NSString).deletingLastPathComponent).appFont(.detail).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                }
+                .padding(.horizontal, 5).frame(height: rowHeight - 4)
             }
             .buttonStyle(HoverStyle(shape: .rect(cornerRadius: 6), isEnabled: file.kind != .deleted))
             .disabled(file.kind == .deleted)

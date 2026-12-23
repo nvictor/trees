@@ -58,7 +58,15 @@ public struct Repository: Identifiable, Hashable, Sendable {
             status.isUnpublished = true
             status.ahead = Int(try await git.text(["rev-list", "--count", "HEAD", "--not", "--remotes"], in: url)) ?? 0
         }
+        if status.behind > 0 { status.incoming = await subjects(["HEAD..@{upstream}"], git) }
+        if status.ahead > 0 { status.outgoing = await subjects(status.isUnpublished ? ["HEAD", "--not", "--remotes"] : ["@{upstream}..HEAD"], git) }
         return status
+    }
+
+    /// The first lines of the newest commit messages in a range.
+    private func subjects(_ range: [String], _ git: Git) async -> [String] {
+        let lines = try? await git.text(["log", "--max-count=5", "--format=%s"] + range + ["--"], in: url)
+        return lines?.split(separator: "\n").map(String.init) ?? []
     }
 
     /// Local branches first, most recent commit first, then remote branches with no local copy.

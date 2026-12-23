@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import TreesCore
 
-/// The app icon found in a repository, or a gray folder when it has none.
+/// The app icon found in a repository, or a gray tile with a folder when it has none.
 struct RepoIcon: View {
     let repo: Repository
     let size: CGFloat
@@ -12,7 +12,7 @@ struct RepoIcon: View {
         Group {
             switch icon ?? IconFinder.cache[repo.id] {
             case .app(let image): Image(nsImage: image).resizable().interpolation(.high)
-            case .folder: Image(systemName: "folder.fill").font(.system(size: size * 0.62)).foregroundStyle(.primary.opacity(0.25))
+            case .folder: FolderTile(side: size * 0.9)
             case nil: Color.clear
             }
         }
@@ -20,6 +20,19 @@ struct RepoIcon: View {
         .contentShape(.rect)
         .task(id: repo.id) { icon = await IconFinder.find(repo) }
         .accessibilityHidden(true)
+    }
+}
+
+/// As large as the visible part of an app icon and shaped like one, so both line up.
+private struct FolderTile: View {
+    let side: CGFloat
+
+    var body: some View {
+        Image(systemName: "folder.fill")
+            .font(.system(size: side * 0.42))
+            .foregroundStyle(.primary.opacity(0.32))
+            .frame(width: side, height: side)
+            .background { RoundedRectangle(cornerRadius: side * 0.225, style: .continuous).fill(.primary.opacity(0.09)).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
     }
 }
 

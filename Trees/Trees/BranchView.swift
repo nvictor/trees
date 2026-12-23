@@ -7,6 +7,8 @@ struct BranchView: View {
     @Environment(\.appFont) private var appFont
     let item: RepoItem
     var createsOnly = false
+    /// Icons have no card, so their popover also says what they are and opens them.
+    var showsRepository = false
     @Binding var isPresented: Bool
     @State private var text = ""
     @State private var branches: [Branch] = []
@@ -22,6 +24,19 @@ struct BranchView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if showsRepository {
+                HStack(spacing: 8) {
+                    Text(item.name).appFont(.name).lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 8)
+                    Button("Open in \(model.editorName)") {
+                        isPresented = false
+                        model.openInEditor(item)
+                    }
+                    .buttonStyle(PillStyle(fill: .clear, ink: .primary, isWide: false))
+                    .help("Open \(item.name) in \(model.editorName) (⌘O)")
+                }
+                .padding(EdgeInsets(top: 0, leading: 10, bottom: 2, trailing: 0))
+            }
             HStack(spacing: 8) {
                 TextField(createsOnly ? "New branch name" : "Find or create a branch", text: $text)
                     .textFieldStyle(.plain)
