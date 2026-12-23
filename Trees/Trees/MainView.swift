@@ -4,16 +4,25 @@ import TreesCore
 struct MainView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(AppFont.familyKey) private var fontFamily = ""
+    @AppStorage(AppFont.sizeKey) private var fontSize = AppFont.defaultSize
+    @AppStorage(AppFont.weightKey) private var fontWeight = TextWeight.regular
     @Namespace private var icons
     @FocusState private var isSearching: Bool
+
+    private var appFont: AppFont { AppFont(family: fontFamily, size: fontSize, weight: fontWeight) }
 
     var body: some View {
         @Bindable var model = model
         TimelineView(.periodic(from: .now, by: 30)) { timeline in
             content
-                .navigationTitle("Trees")
-                .navigationSubtitle(model.subtitle(now: timeline.date))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .toolbar { WindowTitle(subtitle: model.subtitle(now: timeline.date), appFont: appFont) }
         }
+        // The system title is bold, so the window shows its own.
+        .navigationTitle("Trees")
+        .toolbar(removing: .title)
+        .environment(\.appFont, appFont)
         .frame(minWidth: 380, minHeight: 320)
         .searchable(text: $model.query, placement: .toolbar, prompt: "Search")
         .searchFocused($isSearching)
@@ -33,7 +42,7 @@ struct MainView: View {
     @ViewBuilder private var content: some View {
         if model.folders.isEmpty {
             ContentUnavailableView {
-                Label("Add your repositories", systemImage: "tree")
+                PlaceholderTitle(text: "Add your repositories", symbol: "tree")
             } description: {
                 Text("Choose the folder that holds your repositories, or drop it here.")
             } actions: {
@@ -42,7 +51,7 @@ struct MainView: View {
         } else if model.items.isEmpty {
             if model.hasScanned {
                 ContentUnavailableView {
-                    Label("No repositories found", systemImage: "tree")
+                    PlaceholderTitle(text: "No repositories found", symbol: "tree")
                 } description: {
                     Text("Trees looked in \(model.folders.map { ($0 as NSString).abbreviatingWithTildeInPath }.formatted()).")
                 } actions: {
@@ -52,7 +61,11 @@ struct MainView: View {
                 ProgressView()
             }
         } else if model.cards.isEmpty && model.tiles.isEmpty {
-            ContentUnavailableView.search(text: model.query)
+            ContentUnavailableView {
+                PlaceholderTitle(text: "No results for “\(model.query)”", symbol: "magnifyingglass")
+            } description: {
+                Text("Search looks at repository and branch names.")
+            }
         } else {
             repositories
         }
@@ -62,16 +75,16 @@ struct MainView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if model.cards.isEmpty && model.query.isEmpty && !model.isReading { AllPushed() }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: 14)], spacing: 14) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 290 * appFont.layoutScale), spacing: 14)], spacing: 14) {
                     ForEach(model.cards) { RepoCard(item: $0, icons: icons) }
                 }
                 if !model.tiles.isEmpty {
                     Text("Up to date")
-                        .font(.system(size: 13, weight: .semibold))
+                        .appFont(.body)
                         .foregroundStyle(.secondary)
                         .padding(EdgeInsets(top: model.cards.isEmpty ? 4 : 22, leading: 4, bottom: 8, trailing: 0))
                         .accessibilityAddTraits(.isHeader)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 4)], spacing: 4) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 84 * appFont.layoutScale), spacing: 4)], spacing: 4) {
                         ForEach(model.tiles) { RepoTile(item: $0, icons: icons) }
                     }
                 }
@@ -89,12 +102,45 @@ extension FocusedValues {
     @Entry var search: FocusState<Bool>.Binding?
 }
 
+private struct WindowTitle: ToolbarContent {
+    let subtitle: String
+    let appFont: AppFont
+
+    var body: some ToolbarContent {
+        if #available(macOS 26, *) {
+            ToolbarItem(placement: .navigation) { label }.sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .navigation) { label }
+        }
+    }
+
+    private var label: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Trees").font(appFont.font(.body))
+            if !subtitle.isEmpty { Text(subtitle).font(appFont.font(.detail)).foregroundStyle(.secondary) }
+        }
+        .fixedSize()
+        .padding(.horizontal, 8)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct PlaceholderTitle: View {
+    @Environment(\.appFont) private var appFont
+    let text: String
+    let symbol: String
+
+    var body: some View {
+        Label { Text(text).font(appFont.font(.title)).fontWeight(appFont.weight.fontWeight) } icon: { Image(systemName: symbol) }
+    }
+}
+
 private struct AllPushed: View {
     var body: some View {
         VStack(spacing: 4) {
             GitTree().frame(width: 150, height: 126).padding(.bottom, 12)
-            Text("Everything is pushed").font(.system(size: 20, weight: .bold))
-            Text("No local work left on this Mac.").foregroundStyle(.secondary)
+            Text("Everything is pushed").appFont(.title)
+            Text("No local work left on this Mac.").appFont(.body).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
         .padding(EdgeInsets(top: 22, leading: 0, bottom: 34, trailing: 0))

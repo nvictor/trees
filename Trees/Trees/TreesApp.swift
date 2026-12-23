@@ -19,6 +19,7 @@ struct TreesApp: App {
         }
         .defaultSize(width: 1136, height: 720)
         .commands {
+            TextSizeCommands()
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") { updater.checkForUpdates() }
                     .disabled(!updater.canCheckForUpdates)

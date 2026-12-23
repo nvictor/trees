@@ -4,6 +4,7 @@ import TreesCore
 /// Finds, switches and creates branches in one field.
 struct BranchView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.appFont) private var appFont
     let item: RepoItem
     var createsOnly = false
     @Binding var isPresented: Bool
@@ -12,6 +13,7 @@ struct BranchView: View {
     @State private var hasLoaded = false
     @FocusState private var isTyping: Bool
 
+    private var rowHeight: CGFloat { 32 * appFont.layoutScale }
     /// Spaces are not allowed in branch names.
     private var name: String { text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: "-") }
     private var exact: Branch? { branches.first { $0.name == name } }
@@ -26,7 +28,7 @@ struct BranchView: View {
                     .focused($isTyping)
                     .onSubmit(submit)
                     .padding(.horizontal, 12)
-                    .frame(height: 34)
+                    .frame(height: 34 * appFont.layoutScale)
                     .background(.background, in: .rect(cornerRadius: 10))
                     .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.primary.opacity(0.12)) }
                 if canCreate {
@@ -37,13 +39,14 @@ struct BranchView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) { ForEach(shown) { row($0) } }
                 }
-                .frame(height: min(CGFloat(shown.count) * 32, 256))
+                .frame(height: min(CGFloat(shown.count) * rowHeight, rowHeight * 8))
                 .scrollBounceBehavior(.basedOnSize)
             }
-            Text(footer).font(.callout).foregroundStyle(.secondary).padding(EdgeInsets(top: 0, leading: 10, bottom: 2, trailing: 10))
+            Text(footer).appFont(.detail).foregroundStyle(.secondary).padding(EdgeInsets(top: 0, leading: 10, bottom: 2, trailing: 10))
         }
         .padding(10)
-        .frame(width: 320)
+        .frame(width: 320 * appFont.layoutScale)
+        .appFont(.body)
         .onAppear { isTyping = true }
         .task {
             do {
@@ -66,13 +69,13 @@ struct BranchView: View {
         let isCurrent = branch.name == item.status?.branch && !branch.isRemote
         return Button { choose(branch) } label: {
             HStack(spacing: 8) {
-                Image(systemName: "checkmark").font(.system(size: 12, weight: .semibold)).opacity(isCurrent ? 1 : 0)
+                Image(systemName: "checkmark").font(.system(size: 12)).opacity(isCurrent ? 1 : 0)
                 Text(branch.name).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
-                if branch.isRemote { Text("Remote").font(.callout).foregroundStyle(.secondary) }
+                if branch.isRemote { Text("Remote").appFont(.detail).foregroundStyle(.secondary) }
             }
             .padding(.horizontal, 10)
-            .frame(height: 32)
+            .frame(height: rowHeight)
         }
         .buttonStyle(HoverStyle(shape: .rect(cornerRadius: 9)))
         .accessibilityAddTraits(isCurrent ? .isSelected : [])

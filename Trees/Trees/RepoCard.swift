@@ -3,6 +3,7 @@ import TreesCore
 
 struct RepoCard: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.appFont) private var appFont
     let item: RepoItem
     let icons: Namespace.ID
     @State private var isReconciling = false
@@ -16,14 +17,14 @@ struct RepoCard: View {
             header
             Group {
                 if let error = item.error {
-                    Text(error).font(.callout).foregroundStyle(Color.conflict).lineLimit(2).help(error)
+                    Text(error).appFont(.detail).foregroundStyle(Color.conflict).lineLimit(2).help(error)
                 } else if status.needsResolution {
                     resolution
                 } else {
                     actions
                 }
             }
-            .frame(height: 38, alignment: .leading)
+            .frame(minHeight: 38 * appFont.layoutScale, alignment: .leading)
         }
         .padding(14)
         .background {
@@ -48,14 +49,14 @@ struct RepoCard: View {
             .accessibilityLabel("Open \(item.name) in \(model.editorName)")
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.name).font(.system(size: 17, weight: .bold)).lineLimit(1).truncationMode(.middle).help(item.repo.url.path)
+                Text(item.name).appFont(.name).lineLimit(1).truncationMode(.middle).help(item.repo.url.path)
                 Button { model.panel = Panel(id: item.id, kind: .branches) } label: {
                     Label { Text(item.branch).lineLimit(1).truncationMode(.middle) } icon: { Image(systemName: "arrow.triangle.branch").imageScale(.small) }
                         .labelStyle(TightLabel())
-                        .font(.system(size: 13))
+                        .appFont(.body)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 6)
-                        .frame(height: 24)
+                        .frame(height: 24 * appFont.layoutScale)
                 }
                 .buttonStyle(HoverStyle(shape: .rect(cornerRadius: 7)))
                 .padding(.leading, -6)
@@ -65,7 +66,7 @@ struct RepoCard: View {
             }
             Spacer(minLength: 0)
             Button { model.panel = Panel(id: item.id, kind: .newBranch) } label: {
-                Image(systemName: "plus").font(.system(size: 15, weight: .medium)).frame(width: 32, height: 32)
+                Image(systemName: "plus").font(.system(size: 15)).frame(width: 32, height: 32)
             }
             .buttonStyle(HoverStyle(shape: .circle))
             .disabled(isBusy || item.error != nil || status.needsResolution)
@@ -95,7 +96,7 @@ struct RepoCard: View {
             ActionButton(symbol: "arrow.up", count: status.ahead, isOn: status.canPush, isLocal: true, isBusy: isBusy, help: pushHelp) { model.push(item) }
             if let activity = item.activity {
                 ProgressView().controlSize(.small).padding(.leading, 6)
-                Text(activity).font(.callout).foregroundStyle(.secondary)
+                Text(activity).appFont(.detail).foregroundStyle(.secondary)
             }
         }
         .padding(.leading, -3)
@@ -152,7 +153,7 @@ struct RepoTile: View {
         } label: {
             VStack(spacing: 4) {
                 RepoIcon(repo: item.repo, size: 46).matchedGeometryEffect(id: item.id, in: icons)
-                Text(item.name).font(.system(size: 12)).lineLimit(1).truncationMode(.tail)
+                Text(item.name).appFont(.detail).lineLimit(1).truncationMode(.tail)
             }
             .padding(EdgeInsets(top: 8, leading: 4, bottom: 7, trailing: 4))
             .frame(maxWidth: .infinity)
@@ -198,7 +199,7 @@ private struct ActionButton: View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Image(systemName: symbol)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(isOn ? (isLocal ? Color.onAccent : .white) : .primary.opacity(0.28))
                     .frame(width: 28, height: 28)
                     .background { Circle().fill(isOn ? (isLocal ? Color.accentColor : Color.neutral) : .clear) }
@@ -206,7 +207,7 @@ private struct ActionButton: View {
                     .padding(1)
                 if count > 0 {
                     Text(count, format: .number)
-                        .font(.system(size: 17, weight: .semibold))
+                        .appFont(.name)
                         .monospacedDigit()
                         .foregroundStyle(isLocal ? Color.accentColor : .primary)
                         .contentTransition(.numericText())
@@ -253,15 +254,16 @@ struct PillStyle: ButtonStyle {
     let ink: Color
     var isWide = true
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.appFont) private var appFont
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 13, weight: .semibold))
+            .appFont(.body)
             .foregroundStyle(ink)
             .lineLimit(1)
             .padding(.horizontal, 15)
             .frame(maxWidth: isWide ? .infinity : nil)
-            .frame(height: 34)
+            .frame(height: 34 * appFont.layoutScale)
             .background(fill, in: .capsule)
             .overlay { Capsule().strokeBorder(.primary.opacity(fill == .clear ? 0.14 : 0)) }
             .contentShape(.capsule)

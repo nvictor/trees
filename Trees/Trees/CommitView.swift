@@ -3,6 +3,7 @@ import TreesCore
 
 struct CommitView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.appFont) private var appFont
     let item: RepoItem
     @Binding var isPresented: Bool
     @State private var message = ""
@@ -11,6 +12,7 @@ struct CommitView: View {
     @State private var isCommitting = false
     @FocusState private var isWriting: Bool
 
+    private var rowHeight: CGFloat { 28 * appFont.layoutScale }
     private var files: [ChangedFile] { item.status?.files ?? [] }
     private var chosen: [ChangedFile] { files.filter { !excluded.contains($0.path) } }
     private var canCommit: Bool { !chosen.isEmpty && !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isCommitting }
@@ -29,7 +31,7 @@ struct CommitView: View {
             ScrollView {
                 LazyVStack(spacing: 0) { ForEach(files) { row($0) } }
             }
-            .frame(height: min(CGFloat(files.count) * 28, 224))
+            .frame(height: min(CGFloat(files.count) * rowHeight, rowHeight * 8))
             .scrollBounceBehavior(.basedOnSize)
 
             HStack(spacing: 8) {
@@ -46,7 +48,8 @@ struct CommitView: View {
             }
         }
         .padding(14)
-        .frame(width: 350)
+        .frame(width: 350 * appFont.layoutScale)
+        .appFont(.body)
         .onAppear {
             message = model.draft(for: item)
             // When something is staged already, start from that choice.
@@ -64,15 +67,15 @@ struct CommitView: View {
                 .labelsHidden()
                 .accessibilityLabel("Include \(file.path)")
             Button { model.open([file.path], of: item) } label: {
-                Text((file.path as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle).padding(.horizontal, 5).frame(height: 24)
+                Text((file.path as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle).padding(.horizontal, 5).frame(height: rowHeight - 4)
             }
             .buttonStyle(HoverStyle(shape: .rect(cornerRadius: 6), isEnabled: file.kind != .deleted))
             .disabled(file.kind == .deleted)
             .help(file.path)
             Spacer(minLength: 8)
-            Text(file.kind.title).font(.callout).foregroundStyle(.secondary)
+            Text(file.kind.title).appFont(.detail).foregroundStyle(.secondary)
         }
-        .frame(height: 28)
+        .frame(height: rowHeight)
     }
 
     private func commit(push: Bool) {

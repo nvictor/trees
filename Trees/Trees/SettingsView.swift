@@ -5,9 +5,18 @@ struct SettingsView: View {
     @ObservedObject var updater: AppUpdater
 
     var body: some View {
+        TabView {
+            Tab("General", systemImage: "gearshape") { general }
+            Tab("Appearance", systemImage: "textformat") { AppearanceSettings() }
+        }
+        .frame(width: 440)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var general: some View {
         @Bindable var model = model
-        Form {
-            Section("Folders") {
+        return Form {
+            Section {
                 ForEach(model.folders, id: \.self) { folder in
                     HStack {
                         Text((folder as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.middle)
@@ -19,7 +28,7 @@ struct SettingsView: View {
                     }
                 }
                 Button("Add Folder…") { model.chooseFolders() }
-            }
+            } header: { Text("Folders").fontWeight(.regular) }
             Section {
                 Picker("Editor", selection: $model.editorID) {
                     ForEach(Editor.installed) { Text($0.name).tag($0.id) }
@@ -37,7 +46,5 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 440)
-        .fixedSize(horizontal: false, vertical: true)
     }
 }
