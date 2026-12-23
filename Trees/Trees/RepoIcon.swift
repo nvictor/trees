@@ -2,31 +2,34 @@ import AppKit
 import SwiftUI
 import TreesCore
 
-/// The app icon found in a repository, or the icon its folder has in the Finder.
+/// The app icon found in a repository, or a gray folder when it has none.
 struct RepoIcon: View {
     let repo: Repository
     let size: CGFloat
-    @State private var image: NSImage?
+    @State private var icon: ProjectIcon?
 
     var body: some View {
         Group {
-            if let image = image ?? IconFinder.cache[repo.id] {
-                Image(nsImage: image).resizable().interpolation(.high)
-            } else {
-                Color.clear
+            switch icon ?? IconFinder.cache[repo.id] {
+            case .app(let image): Image(nsImage: image).resizable().interpolation(.high)
+            case .folder: Image(systemName: "folder.fill").font(.system(size: size * 0.62)).foregroundStyle(.primary.opacity(0.25))
+            case nil: Color.clear
             }
         }
         .frame(width: size, height: size)
-        .task(id: repo.id) { image = await IconFinder.find(repo) }
+        .contentShape(.rect)
+        .task(id: repo.id) { icon = await IconFinder.find(repo) }
         .accessibilityHidden(true)
     }
 }
 
+enum ProjectIcon { case app(NSImage), folder }
+
 @MainActor
 enum IconFinder {
-    private(set) static var cache: [String: NSImage] = [:]
+    private(set) static var cache: [String: ProjectIcon] = [:]
 
-    static func find(_ repo: Repository) async -> NSImage {
+    static func find(_ repo: Repository) async -> ProjectIcon {
         if let known = cache[repo.id] { return known }
         let found = await Task.detached(priority: .utility) { search(repo.url) }.value
         var image: NSImage?
@@ -39,7 +42,7 @@ enum IconFinder {
             if FileManager.default.fileExists(atPath: app) { image = NSWorkspace.shared.icon(forFile: app) }
         case nil: break
         }
-        let icon = trimmed(image ?? NSWorkspace.shared.icon(forFile: repo.url.path))
+        let icon = image.map { ProjectIcon.app(trimmed($0)) } ?? .folder
         cache[repo.id] = icon
         return icon
     }
