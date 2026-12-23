@@ -45,12 +45,12 @@
       ],
       "package-product-members": [
         {
-          "package": "TreesCore",
-          "product-name": "TreesCore",
-          "build-phase": { "build-phase": "frameworks", "platforms": [ "macos" ] },
-        }, {
           "package": "Sparkle",
           "product-name": "Sparkle",
+          "build-phase": { "build-phase": "frameworks", "platforms": [ "macos" ] },
+        }, {
+          "package": "TreesCore",
+          "product-name": "TreesCore",
           "build-phase": { "build-phase": "frameworks", "platforms": [ "macos" ] },
         },
       ],

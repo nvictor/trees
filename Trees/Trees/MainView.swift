@@ -17,7 +17,7 @@ struct MainView: View {
         TimelineView(.periodic(from: .now, by: 30)) { timeline in
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .toolbar { WindowTitle(subtitle: model.subtitle(now: timeline.date), appFont: appFont) }
+                .toolbar { WindowTitle(model: model, subtitle: model.subtitle(now: timeline.date), appFont: appFont) }
         }
         // The system title is bold, so the window shows its own.
         .navigationTitle("Trees")
@@ -78,22 +78,28 @@ struct MainView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 290 * appFont.layoutScale), spacing: 14)], spacing: 14) {
                     ForEach(model.cards) { RepoCard(item: $0, icons: icons) }
                 }
-                if !model.tiles.isEmpty {
-                    Text("Up to date")
-                        .appFont(.body)
-                        .foregroundStyle(.secondary)
-                        .padding(EdgeInsets(top: model.cards.isEmpty ? 4 : 22, leading: 4, bottom: 8, trailing: 0))
-                        .accessibilityAddTraits(.isHeader)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 84 * appFont.layoutScale), spacing: 4)], spacing: 4) {
-                        ForEach(model.tiles) { RepoTile(item: $0, icons: icons) }
-                    }
-                }
+                // Without a fetch there is no telling whether these are up to date.
+                tiles("No local work, could not be fetched", model.tiles.filter { $0.fetchError != nil })
+                tiles("Up to date", model.tiles.filter { $0.fetchError == nil })
             }
             .padding(EdgeInsets(top: 8, leading: 20, bottom: 20, trailing: 20))
             // Follows the repositories, not the search, whose results appear at once.
             .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: model.items.filter(\.isCard).map(\.id))
         }
         .background { Color.clear.contentShape(.rect).onTapGesture { model.selectedID = nil } }
+    }
+
+    @ViewBuilder private func tiles(_ title: String, _ items: [RepoItem]) -> some View {
+        if !items.isEmpty {
+            Text(title)
+                .appFont(.body)
+                .foregroundStyle(.secondary)
+                .padding(EdgeInsets(top: 22, leading: 4, bottom: 8, trailing: 0))
+                .accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84 * appFont.layoutScale), spacing: 4)], spacing: 4) {
+                ForEach(items) { RepoTile(item: $0, icons: icons) }
+            }
+        }
     }
 }
 
@@ -103,25 +109,50 @@ extension FocusedValues {
 }
 
 private struct WindowTitle: ToolbarContent {
+    let model: AppModel
     let subtitle: String
     let appFont: AppFont
 
     var body: some ToolbarContent {
         if #available(macOS 26, *) {
-            ToolbarItem(placement: .navigation) { label }.sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .navigation) { TitleLabel(model: model, subtitle: subtitle, appFont: appFont) }.sharedBackgroundVisibility(.hidden)
         } else {
-            ToolbarItem(placement: .navigation) { label }
+            ToolbarItem(placement: .navigation) { TitleLabel(model: model, subtitle: subtitle, appFont: appFont) }
         }
     }
 
-    private var label: some View {
+}
+
+private struct TitleLabel: View {
+    let model: AppModel
+    let subtitle: String
+    let appFont: AppFont
+    @State private var isShowingProblems = false
+
+    var body: some View {
+        let failed = model.items.filter { $0.fetchError != nil }.count
         VStack(alignment: .leading, spacing: 0) {
             Text("Trees").font(appFont.font(.body))
-            if !subtitle.isEmpty { Text(subtitle).font(appFont.font(.detail)).foregroundStyle(.secondary) }
+            HStack(spacing: 0) {
+                Text(subtitle).foregroundStyle(.secondary)
+                if failed > 0 {
+                    Text(" · ").foregroundStyle(.secondary)
+                    Button { isShowingProblems = true } label: {
+                        Text("\(failed) could not be fetched").foregroundStyle(Color.conflict).padding(.horizontal, 4)
+                    }
+                    .buttonStyle(HoverStyle(shape: .rect(cornerRadius: 5)))
+                    .padding(.horizontal, -4)
+                    .help("Show which ones and why")
+                    .popover(isPresented: $isShowingProblems, arrowEdge: .bottom) {
+                        FetchProblemsView(model: model, appFont: appFont, isPresented: $isShowingProblems)
+                    }
+                }
+            }
+            .font(appFont.font(.detail))
         }
         .fixedSize()
         .padding(.horizontal, 8)
-        .accessibilityElement(children: .combine)
+        .onChange(of: failed == 0) { if failed == 0 { isShowingProblems = false } }
     }
 }
 

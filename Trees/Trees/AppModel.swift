@@ -108,9 +108,14 @@ final class AppModel {
         if isFetching { return "Fetching…" }
         guard let lastFetch else { return "Not fetched yet" }
         let minutes = Int(now.timeIntervalSince(lastFetch) / 60)
-        let time = minutes < 1 ? "Fetched just now" : minutes < 60 ? "Fetched \(minutes) min ago" : "Fetched at \(lastFetch.formatted(date: .omitted, time: .shortened))"
-        let failed = items.filter { $0.fetchError != nil }.count
-        return failed == 0 ? time : "\(time), \(failed) failed"
+        return minutes < 1 ? "Fetched just now" : minutes < 60 ? "Fetched \(minutes) min ago" : "Fetched at \(lastFetch.formatted(date: .omitted, time: .shortened))"
+    }
+
+    /// Repositories that could not be fetched, grouped by reason, the most common first.
+    var fetchProblems: [(problem: FetchProblem, items: [RepoItem])] {
+        Dictionary(grouping: items.filter { $0.fetchError != nil }) { FetchProblem($0.fetchError ?? "") }
+            .map { (problem: $0.key, items: $0.value) }
+            .sorted { ($1.items.count, $0.problem.title) < ($0.items.count, $1.problem.title) }
     }
 
     func isShowing(_ kind: Panel.Kind, for item: RepoItem) -> Binding<Bool> {
