@@ -22,8 +22,8 @@ struct MainView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Refresh", systemImage: "arrow.clockwise") { model.refresh() }
-                    .help("Fetch every repository again (⌘R)")
-                    .disabled(model.isFetching || model.items.isEmpty)
+                    .help(model.refreshHelp)
+                    .disabled(!model.canRefresh)
             }
         }
         // The system title is bold, so the window shows its own.

@@ -39,8 +39,8 @@ struct FetchProblemsView: View {
                 model.refresh()
             }
             .buttonStyle(PillStyle(fill: .clear, ink: .primary))
-            .help("Fetch every repository again (⌘R)")
-            .disabled(model.isFetching)
+            .help(model.refreshHelp)
+            .disabled(!model.canRefresh)
         }
         .padding(14)
         .frame(width: 320 * appFont.layoutScale)

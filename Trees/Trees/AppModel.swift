@@ -19,6 +19,8 @@ struct RepoItem: Identifiable, Equatable {
     var name: String { repo.name }
     var branch: String { status?.branchTitle ?? "" }
     var isCard: Bool { error != nil || activity != nil || status?.needsAttention == true }
+    /// Listed under "Up to date", as far as the last fetch knows.
+    var isUpToDate: Bool { !isCard && fetchError == nil }
 }
 
 /// A popover that belongs to one repository.
@@ -221,20 +223,37 @@ final class AppModel {
         }
     }
 
+    /// Without automatic fetching, only Refresh can tell that a repository has fallen behind.
+    private var refreshesAll: Bool { fetchMinutes == 0 }
+    private var refreshable: [RepoItem] { refreshesAll ? items : items.filter { !$0.isUpToDate } }
+    var canRefresh: Bool { !isFetching && !refreshable.isEmpty }
+    var refreshHelp: String { refreshesAll ? "Fetch every repository (⌘R)" : "Fetch the repositories that are not up to date (⌘R)" }
+
+    /// Reads and fetches the repositories that are not up to date.
+    /// The others wait for the automatic fetch, because there can be hundreds of them.
     func refresh() {
-        guard !isFetching else { return }
+        guard canRefresh else { return }
+        let ids = refreshable.map(\.id), isFull = refreshesAll
         Task {
-            await forEach(items.map(\.id)) { await $0.read($1) }
-            await fetchAll()
+            await forEach(ids) { await $0.read($1) }
+            guard await fetch(ids) else { return }
+            if isFull { lastFetch = .now }
+            say("Refreshed \(counted(ids.count, "repository", "repositories"))")
         }
     }
 
-    /// Downloads what is new on the remotes. Never changes a working tree.
     private func fetchAll() async {
-        guard !isFetching else { return }
+        if await fetch(items.map(\.id)) { lastFetch = .now }
+    }
+
+    /// Downloads what is new on the remotes. Never changes a working tree.
+    /// Returns false when it was canceled or another fetch is running.
+    private func fetch(_ ids: [String]) async -> Bool {
+        guard !isFetching else { return false }
         isFetching = true
         defer { isFetching = false }
-        await forEach(items.filter { $0.status?.hasRemote == true }.map(\.id)) { model, id in
+        let ids = Set(ids)
+        await forEach(items.filter { ids.contains($0.id) && $0.status?.hasRemote == true }.map(\.id)) { model, id in
             guard let item = model.items.first(where: { $0.id == id }), item.activity == nil else { return }
             let result = await Result { try await item.repo.fetch(model.git) }
             if case .failure(let error) = result, error is CancellationError { return }
@@ -243,7 +262,7 @@ final class AppModel {
             }
             await model.read(id)
         }
-        if !Task.isCancelled { lastFetch = .now }
+        return !Task.isCancelled
     }
 
     // MARK: Signing in

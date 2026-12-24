@@ -31,7 +31,7 @@ struct TreesApp: App {
             CommandGroup(after: .toolbar) {
                 Button("Refresh") { model.refresh() }
                     .keyboardShortcut("r")
-                    .disabled(model.isFetching)
+                    .disabled(!model.canRefresh)
             }
             CommandGroup(replacing: .textEditing) { SearchCommand() }
             CommandMenu("Repository") { RepositoryCommands(model: model) }
