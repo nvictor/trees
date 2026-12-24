@@ -15,13 +15,17 @@ struct RepoCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             header
-            Group {
+            HStack(spacing: 4) {
                 if let error = item.error {
                     Text(error).appFont(.detail).foregroundStyle(Color.conflict).lineLimit(2).help(error)
                 } else if status.needsResolution {
                     resolution
                 } else {
                     actions
+                }
+                if let activity = item.activity {
+                    Spacer(minLength: 0)
+                    cancelButton(activity)
                 }
             }
             .frame(minHeight: 38 * appFont.layoutScale, alignment: .leading)
@@ -72,6 +76,17 @@ struct RepoCard: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    private func cancelButton(_ activity: String) -> some View {
+        Button { model.cancel(item) } label: {
+            Image(systemName: "xmark").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary).frame(width: 28, height: 28)
+        }
+        .buttonStyle(HoverStyle(shape: .circle))
+        .disabled(item.isCanceling)
+        .opacity(item.isCanceling ? 0.4 : 1)
+        .help("Cancel \(activity.lowercased().dropLast()) (⌘.)")
+        .accessibilityLabel("Cancel \(activity.lowercased().dropLast())")
+    }
+
     /// Shows only what can be done, so a finished step makes room for the next one: commit, then push, then gone.
     private var actions: some View {
         HStack(spacing: 4) {
@@ -95,7 +110,7 @@ struct RepoCard: View {
             if status.canPush {
                 ActionButton(symbol: "arrow.up", count: status.ahead, isLocal: true, isBusy: isBusy, isRunning: item.activity == "Pushing…" || item.activity == "Publishing…", help: pushHelp) { model.push(item) }
             }
-            Text(item.activity ?? summary)
+            Text(item.isCanceling ? "Canceling…" : item.activity ?? summary)
                 .appFont(.detail)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -189,6 +204,10 @@ struct RepoMenu: View {
     let item: RepoItem
 
     var body: some View {
+        if item.activity != nil {
+            Button("Cancel") { model.cancel(item) }.disabled(item.isCanceling)
+            Divider()
+        }
         Button("Open in \(model.editorName)") { model.openInEditor(item) }
         Button("Open in Terminal") { model.openInTerminal(item) }
         Button("Show in Finder") { model.reveal(item) }

@@ -71,6 +71,9 @@ private struct RepositoryCommands: View {
         Button(status?.isUnpublished == true ? "Publish" : "Push") { item.map { model.push($0) } }
             .keyboardShortcut(.upArrow)
             .disabled(status.map { !$0.canPush || $0.needsResolution } ?? true)
+        Button("Cancel") { item.map(model.cancel) }
+            .keyboardShortcut(".")
+            .disabled(item?.activity == nil || item?.isCanceling == true)
         Divider()
         Button("Switch Branch…") { item.map { model.panel = Panel(id: $0.id, kind: .branches) } }
             .keyboardShortcut("b")

@@ -126,7 +126,8 @@ private final class ProcessHandle: @unchecked Sendable {
         group.wait()
         process.waitUntilExit()
         let (wasStopped, wasTimedOut) = lock.withLock { (stopped, timedOut) }
-        if wasStopped { throw CancellationError() }
+        // Git may finish just before it is stopped. Then the work is done, and saying otherwise would be wrong.
+        if wasStopped, process.terminationStatus != 0 { throw CancellationError() }
         if wasTimedOut { throw GitError("Git took too long to answer.") }
         guard process.terminationStatus == 0 else {
             let parts = [errorData, data].map { String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }

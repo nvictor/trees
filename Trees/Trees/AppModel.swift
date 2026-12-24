@@ -12,6 +12,8 @@ struct RepoItem: Identifiable, Equatable {
     var fetchError: String?
     /// What Trees is doing to it right now.
     var activity: String?
+    /// The activity was told to stop and has not stopped yet.
+    var isCanceling = false
 
     var id: String { repo.id }
     var name: String { repo.name }
@@ -77,6 +79,8 @@ final class AppModel {
     private var lastFinish = Date.distantPast
     private var reading: Set<String> = []
     private var readAgain: Set<String> = []
+    /// The work behind each activity, by repository.
+    private var running: [String: Task<Void, Error>] = [:]
 
     init() {
         folders = defaults.stringArray(forKey: "folders") ?? []
@@ -274,14 +278,21 @@ final class AppModel {
     private func perform(_ item: RepoItem, _ activity: String, done: String, failed: String, _ work: @escaping (Repository, Git) async throws -> Void) async -> Bool {
         guard items.first(where: { $0.id == item.id })?.activity == nil else { return false }
         update(item.id) { $0.activity = activity }
-        let result = await Result { try await work(item.repo, git) }
+        // A task of its own, so canceling the work does not cancel reading the result.
+        let task = Task { try await work(item.repo, git) }
+        running[item.id] = task
+        let result = await Result { try await task.value }
+        running[item.id] = nil
         await read(item.id)
-        update(item.id) { $0.activity = nil }
+        update(item.id) { ($0.activity, $0.isCanceling) = (nil, false) }
         lastFinish = .now
         switch result {
         case .success:
             say(done)
             return true
+        case .failure(is CancellationError):
+            say("Canceled \(activity.lowercased().dropLast()) \(item.name)")
+            return false
         case .failure(let error):
             // A pull that stops on conflicts is explained by the card itself.
             if items.first(where: { $0.id == item.id })?.status?.operation == nil || item.status?.operation != nil {
@@ -289,6 +300,13 @@ final class AppModel {
             }
             return false
         }
+    }
+
+    /// Stops what Trees is doing to a repository. The card then shows whatever state Git left.
+    func cancel(_ item: RepoItem) {
+        guard let task = running[item.id] else { return }
+        update(item.id) { $0.isCanceling = true }
+        task.cancel()
     }
 
     /// A finished card leaves and the next one takes its place under the pointer.
@@ -317,12 +335,15 @@ final class AppModel {
 
     /// Returns true when the commit was made, even if the push after it failed.
     func commit(_ item: RepoItem, files: [ChangedFile], message: String, push: Bool) async -> Bool {
+        var wasCanceled = false
         let done = await perform(item, "Committing…", done: "Committed \(counted(files.count, "file")) in \(item.name)", failed: "\(item.name) could not be committed") {
             try await $0.commit(files, message: message, $1)
+            // Canceled too late to stop the commit, but not the push.
+            wasCanceled = Task.isCancelled
         }
         if done {
             setDraft("", for: item)
-            if push, let fresh = items.first(where: { $0.id == item.id }) { self.push(fresh) }
+            if push, !wasCanceled, let fresh = items.first(where: { $0.id == item.id }) { self.push(fresh) }
         }
         return done
     }

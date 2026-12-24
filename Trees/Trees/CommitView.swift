@@ -35,16 +35,23 @@ struct CommitView: View {
             .scrollBounceBehavior(.basedOnSize)
 
             HStack(spacing: 8) {
-                Button("Commit and Push") { commit(push: true) }
-                    .buttonStyle(PillStyle(fill: .clear, ink: .primary))
-                    .keyboardShortcut(.return, modifiers: [.command, .shift])
-                    .help("Commit and push (⇧⌘↩)")
-                    .disabled(!canCommit || item.status?.hasRemote != true)
-                Button("Commit \(counted(chosen.count, "File"))") { commit(push: false) }
-                    .buttonStyle(PillStyle(fill: .accentColor, ink: .onAccent))
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .help("Commit (⌘↩)")
-                    .disabled(!canCommit)
+                if isCommitting {
+                    Button(item.isCanceling ? "Canceling…" : "Cancel") { model.cancel(item) }
+                        .buttonStyle(PillStyle(fill: .clear, ink: .primary))
+                        .help("Cancel the commit (⌘.)")
+                        .disabled(item.isCanceling)
+                } else {
+                    Button("Commit and Push") { commit(push: true) }
+                        .buttonStyle(PillStyle(fill: .clear, ink: .primary))
+                        .keyboardShortcut(.return, modifiers: [.command, .shift])
+                        .help("Commit and push (⇧⌘↩)")
+                        .disabled(!canCommit || item.status?.hasRemote != true)
+                    Button("Commit \(counted(chosen.count, "File"))") { commit(push: false) }
+                        .buttonStyle(PillStyle(fill: .accentColor, ink: .onAccent))
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .help("Commit (⌘↩)")
+                        .disabled(!canCommit)
+                }
             }
         }
         .padding(14)

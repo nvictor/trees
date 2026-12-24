@@ -160,8 +160,9 @@ public struct Repository: Identifiable, Hashable, Sendable {
             let paths = Self.pathList(files.flatMap { [$0.path] + ($0.originalPath.map { [$0] } ?? []) })
             try await git.run(messageFlags + ["--only"] + Self.fromInput, in: url, input: paths)
         } catch {
-            // A hook refused, for example. Put new files back the way they were.
-            if !new.isEmpty { _ = try? await git.run(["reset", "--quiet"] + Self.fromInput, in: url, input: new) }
+            // A hook refused, for example, or the commit was canceled. Put new files back the way they were.
+            // Detached, or a canceled commit would cancel this too.
+            if !new.isEmpty { await Task.detached { _ = try? await git.run(["reset", "--quiet"] + Self.fromInput, in: url, input: new) }.value }
             throw error
         }
     }

@@ -288,6 +288,60 @@ final class Sandbox {
     }
 }
 
+/// Hooks stand in for a slow server or a slow check. Each says when it has started.
+@Suite struct CancelTests {
+    private func cancel(_ box: Sandbox, hook: String, in folder: String, _ work: @escaping @Sendable () async throws -> Void) async throws {
+        let started = box.root.appending(path: "started"), finished = box.root.appending(path: "finished")
+        let url = box.root.appending(path: "\(folder)/hooks/\(hook)")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("#!/bin/sh\ntouch '\(started.path)'\nsleep 5\ntouch '\(finished.path)'\n".utf8).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        let task = Task { try await work() }
+        for _ in 0..<200 where !FileManager.default.fileExists(atPath: started.path) { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(FileManager.default.fileExists(atPath: started.path))
+        let start = ContinuousClock.now
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(ContinuousClock.now - start < .seconds(3))
+        #expect(!FileManager.default.fileExists(atPath: finished.path))
+        try FileManager.default.removeItem(at: url)
+    }
+
+    @Test func canceledCommitLeavesFilesAsTheyWere() async throws {
+        let box = try await Sandbox()
+        try box.write("new.txt", "new")
+        let files = try await box.status().files
+        let (repo, git) = (box.repo, box.git)
+        try await cancel(box, hook: "pre-commit", in: "work/.git") { try await repo.commit(files, message: "no", git) }
+        #expect(try await box.status().files.first?.isUntracked == true)
+        #expect(try await box.log() == "first")
+        // Nothing is left locked.
+        try await box.commitAll("yes")
+        #expect(try await box.log() == "yes")
+    }
+
+    @Test func canceledPushCanBePushedAgain() async throws {
+        let box = try await Sandbox()
+        try box.write("b.txt", "mine\n")
+        try await box.commitAll("mine")
+        let (repo, git) = (box.repo, box.git)
+        try await cancel(box, hook: "pre-push", in: "work/.git") { try await repo.push(git) }
+        #expect(try await box.status().ahead == 1)
+        try await box.repo.push(box.git)
+        #expect(try await box.status().ahead == 0)
+    }
+
+    @Test func canceledPullCanBePulledAgain() async throws {
+        let box = try await Sandbox()
+        try await box.remoteChange()
+        let (repo, git) = (box.repo, box.git)
+        // Runs while the pull is still downloading.
+        try await cancel(box, hook: "reference-transaction", in: "work/.git") { try await repo.pull(git) }
+        try await box.repo.pull(box.git)
+        #expect(try await !box.status().needsAttention)
+    }
+}
+
 @Suite struct DiscoveryTests {
     @Test func findsRepositoriesAndWorktrees() async throws {
         let box = try await Sandbox()
