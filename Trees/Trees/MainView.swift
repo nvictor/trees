@@ -229,32 +229,12 @@ private struct PlaceholderTitle: View {
 private struct AllPushed: View {
     var body: some View {
         VStack(spacing: 4) {
-            GitTree().frame(width: 150, height: 126).padding(.bottom, 12)
+            Image(systemName: "checkmark.circle").font(.system(size: 48)).foregroundStyle(.secondary).padding(.bottom, 12).accessibilityHidden(true)
             Text("Everything is pushed").appFont(.title)
             Text("No local work left on this Mac.").appFont(.body).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
         .padding(EdgeInsets(top: 22, leading: 0, bottom: 34, trailing: 0))
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// The tree of the app icon, in the accent color.
-private struct GitTree: View {
-    var body: some View {
-        Canvas { context, size in
-            context.scaleBy(x: size.width / 400, y: size.width / 400)
-            context.translateBy(x: -60, y: -60)
-            let wood = Path {
-                $0.move(to: CGPoint(x: 256, y: 386)); $0.addLine(to: CGPoint(x: 256, y: 160))
-                $0.move(to: CGPoint(x: 256, y: 386)); $0.addCurve(to: CGPoint(x: 130, y: 262), control1: CGPoint(x: 256, y: 326), control2: CGPoint(x: 130, y: 350))
-                $0.move(to: CGPoint(x: 256, y: 340)); $0.addCurve(to: CGPoint(x: 396, y: 238), control1: CGPoint(x: 256, y: 300), control2: CGPoint(x: 396, y: 316))
-            }
-            context.stroke(wood, with: .color(.secondary), style: StrokeStyle(lineWidth: 20, lineCap: .round))
-            for (x, y, r) in [(256.0, 156.0, 84.0), (130, 252, 58), (396, 232, 58)] {
-                context.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)), with: .color(.accentColor))
-            }
-        }
-        .accessibilityHidden(true)
     }
 }
