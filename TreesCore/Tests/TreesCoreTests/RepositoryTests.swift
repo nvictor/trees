@@ -311,4 +311,30 @@ final class Sandbox {
         let sleep = Git(executable: URL(fileURLWithPath: "/bin/sleep"))
         await #expect(throws: GitError("Git took too long to answer.")) { try await sleep.run(["20"], in: URL(fileURLWithPath: "/"), timeout: 0.3) }
     }
+
+    /// SSH connection sharing, for example, leaves a process behind that keeps Git's output open.
+    @Test func pullDoesNotWaitForWhatGitLeavesRunning() async throws {
+        let box = try await Sandbox()
+        try await box.remoteChange()
+        let hook = box.repo.url.appending(path: ".git/hooks/post-merge")
+        try box.write(".git/hooks/post-merge", "#!/bin/sh\nsleep 8 &\n")
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
+        let start = ContinuousClock.now
+        try await box.repo.pull(box.git)
+        #expect(ContinuousClock.now - start < .seconds(5))
+        #expect(try await box.status().behind == 0)
+    }
+
+    @Test func timeoutStopsWhatGitStarted() async throws {
+        let shell = Git(executable: URL(fileURLWithPath: "/bin/sh"))
+        let marker = FileManager.default.temporaryDirectory.appending(path: "trees-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: marker) }
+        let start = ContinuousClock.now
+        await #expect(throws: GitError("Git took too long to answer.")) {
+            try await shell.run(["-c", "(sleep 3; touch '\(marker.path)') & wait"], in: URL(fileURLWithPath: "/"), timeout: 0.3)
+        }
+        #expect(ContinuousClock.now - start < .seconds(2))
+        try await Task.sleep(for: .seconds(4))
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+    }
 }

@@ -19,6 +19,13 @@ struct MainView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .toolbar { WindowTitle(model: model, subtitle: model.subtitle(now: timeline.date), appFont: appFont) }
         }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Refresh", systemImage: "arrow.clockwise") { model.refresh() }
+                    .help("Fetch every repository again (⌘R)")
+                    .disabled(model.isFetching || model.items.isEmpty)
+            }
+        }
         // The system title is bold, so the window shows its own.
         .navigationTitle("Trees")
         .toolbar(removing: .title)

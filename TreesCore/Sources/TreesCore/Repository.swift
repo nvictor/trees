@@ -127,7 +127,8 @@ public struct Repository: Identifiable, Hashable, Sendable {
             case .merge: ["--no-rebase", "--ff", "--no-edit"]
             case .rebase: ["--rebase"]
             }
-        try await git.runOnline(["pull", "--quiet"] + flags, in: url)
+        // Longer than a fetch, because a pull also updates the files.
+        try await git.runOnline(["pull", "--quiet"] + flags, in: url, timeout: 300)
     }
 
     /// Pushes the current branch, and only that branch. Publishes it when it has no remote branch. Never forces.

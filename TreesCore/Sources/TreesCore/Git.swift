@@ -115,14 +115,14 @@ private final class ProcessHandle: @unchecked Sendable {
         // Both pipes are drained at once. Reading one after the other can deadlock when the second fills up.
         let group = DispatchGroup()
         nonisolated(unsafe) var errorData = Data()
-        DispatchQueue.global().async(group: group) { errorData = err.fileHandleForReading.readDataToEndOfFile() }
+        DispatchQueue.global().async(group: group) { errorData = self.drain(err) }
         if let stdin, let input {
             DispatchQueue.global().async(group: group) {
                 try? stdin.fileHandleForWriting.write(contentsOf: input)
                 try? stdin.fileHandleForWriting.close()
             }
         }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
+        let data = drain(out)
         group.wait()
         process.waitUntilExit()
         let (wasStopped, wasTimedOut) = lock.withLock { (stopped, timedOut) }
@@ -133,5 +133,29 @@ private final class ProcessHandle: @unchecked Sendable {
             throw GitError(parts.first { !$0.isEmpty } ?? "Git stopped with code \(process.terminationStatus).")
         }
         return data
+    }
+
+    /// Reads until the pipe closes, or until Git has exited and everything it wrote is read.
+    /// Git can leave a process behind that keeps the pipe open, such as a shared SSH connection or a credential cache.
+    private func drain(_ pipe: Pipe) -> Data {
+        let descriptor = pipe.fileHandleForReading.fileDescriptor
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        while true {
+            // Checked before looking at the pipe, so nothing written just before the exit is missed.
+            let hasExited = !process.isRunning
+            var descriptors = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
+            let ready = poll(&descriptors, 1, hasExited ? 0 : 100)
+            if ready < 0, errno == EINTR { continue }
+            if ready < 0 { return data }
+            if ready == 0 {
+                if hasExited { return data }
+                continue
+            }
+            let count = read(descriptor, &buffer, buffer.count)
+            if count < 0, errno == EINTR { continue }
+            guard count > 0 else { return data }
+            data.append(contentsOf: buffer[..<count])
+        }
     }
 }
