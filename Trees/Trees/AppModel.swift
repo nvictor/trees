@@ -167,7 +167,7 @@ final class AppModel {
             }
         }
         if needsScan { return rescan() }
-        for id in changed { Task { await read(id) } }
+        Task { await forEach(Array(changed)) { await $0.read($1) } }
     }
 
     /// Reads one repository. Changes that arrive meanwhile cause one more read, not many.

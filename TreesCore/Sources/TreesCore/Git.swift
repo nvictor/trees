@@ -102,28 +102,7 @@ private final class ProcessHandle: @unchecked Sendable {
             if stopped { throw CancellationError() }
             try process.run()
         }
-        if let timeout {
-            DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { [weak self] in
-                guard let self else { return }
-                self.lock.withLock {
-                    guard self.process.isRunning else { return }
-                    self.timedOut = true
-                    self.process.terminate()
-                }
-            }
-        }
-        // Both pipes are drained at once. Reading one after the other can deadlock when the second fills up.
-        let group = DispatchGroup()
-        nonisolated(unsafe) var errorData = Data()
-        DispatchQueue.global().async(group: group) { errorData = self.drain(err) }
-        if let stdin, let input {
-            DispatchQueue.global().async(group: group) {
-                try? stdin.fileHandleForWriting.write(contentsOf: input)
-                try? stdin.fileHandleForWriting.close()
-            }
-        }
-        let data = drain(out)
-        group.wait()
+        let (data, errorData) = exchange(input: input, stdin: stdin, out: out, err: err, deadline: timeout.map { .now + .seconds($0) })
         process.waitUntilExit()
         let (wasStopped, wasTimedOut) = lock.withLock { (stopped, timedOut) }
         // Git may finish just before it is stopped. Then the work is done, and saying otherwise would be wrong.
@@ -136,27 +115,66 @@ private final class ProcessHandle: @unchecked Sendable {
         return data
     }
 
-    /// Reads until the pipe closes, or until Git has exited and everything it wrote is read.
-    /// Git can leave a process behind that keeps the pipe open, such as a shared SSH connection or a credential cache.
-    private func drain(_ pipe: Pipe) -> Data {
-        let descriptor = pipe.fileHandleForReading.fileDescriptor
-        var data = Data()
+    private func stopIfLate(_ deadline: ContinuousClock.Instant?) {
+        guard let deadline, ContinuousClock.now >= deadline else { return }
+        lock.withLock {
+            guard !timedOut, process.isRunning else { return }
+            timedOut = true
+            process.terminate()
+        }
+    }
+
+    /// Writes the input and reads both outputs until Git has exited and everything it wrote is read.
+    /// Git can leave a process behind that keeps a pipe open, such as a shared SSH connection or a credential cache.
+    ///
+    /// All of it, the deadline too, happens on the calling thread. Waiting here for work on another thread
+    /// freezes for good once enough commands run at once to use up every thread there is.
+    private func exchange(input: Data?, stdin: Pipe?, out: Pipe, err: Pipe, deadline: ContinuousClock.Instant?) -> (out: Data, err: Data) {
+        let outputs = [out, err].map(\.fileHandleForReading.fileDescriptor)
+        var data = [Data(), Data()]
+        // Poll skips negative descriptors, so a finished pipe is set to -1.
+        var descriptors = outputs.map { pollfd(fd: $0, events: Int16(POLLIN), revents: 0) } + [pollfd(fd: -1, events: Int16(POLLOUT), revents: 0)]
         var buffer = [UInt8](repeating: 0, count: 65536)
+        let input = [UInt8](input ?? Data())
+        var written = 0
+
+        func closeInput() {
+            descriptors[2].fd = -1
+            try? stdin?.fileHandleForWriting.close()
+        }
+        if let descriptor = stdin?.fileHandleForWriting.fileDescriptor {
+            // Writing must neither block nor end Trees when Git stops reading early.
+            _ = fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) | O_NONBLOCK)
+            _ = fcntl(descriptor, F_SETNOSIGPIPE, 1)
+            descriptors[2].fd = descriptor
+            if input.isEmpty { closeInput() }
+        }
+
         while true {
-            // Checked before looking at the pipe, so nothing written just before the exit is missed.
+            // Checked before looking at the pipes, so nothing written just before the exit is missed.
             let hasExited = !process.isRunning
-            var descriptors = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
-            let ready = poll(&descriptors, 1, hasExited ? 0 : 100)
+            if hasExited { closeInput() } else { stopIfLate(deadline) }
+            let isDrained = descriptors[0].fd < 0 && descriptors[1].fd < 0
+            let ready = poll(&descriptors, nfds_t(descriptors.count), hasExited ? 0 : isDrained ? 5 : 100)
             if ready < 0, errno == EINTR { continue }
-            if ready < 0 { return data }
-            if ready == 0 {
-                if hasExited { return data }
+            if ready <= 0 {
+                if hasExited { break }
                 continue
             }
-            let count = read(descriptor, &buffer, buffer.count)
-            if count < 0, errno == EINTR { continue }
-            guard count > 0 else { return data }
-            data.append(contentsOf: buffer[..<count])
+            for index in outputs.indices where descriptors[index].fd >= 0 && descriptors[index].revents != 0 {
+                let count = read(descriptors[index].fd, &buffer, buffer.count)
+                if count > 0 {
+                    data[index].append(contentsOf: buffer[..<count])
+                } else if count == 0 || errno != EINTR {
+                    descriptors[index].fd = -1
+                }
+            }
+            if descriptors[2].fd >= 0, descriptors[2].revents != 0 {
+                let count = input[written...].withUnsafeBytes { write(descriptors[2].fd, $0.baseAddress, $0.count) }
+                if count >= 0 { written += count }
+                if written == input.count || (count < 0 && errno != EINTR && errno != EAGAIN) { closeInput() }
+            }
         }
+        return (data[0], data[1])
     }
 }

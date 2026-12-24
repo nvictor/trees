@@ -391,4 +391,35 @@ final class Sandbox {
         try await Task.sleep(for: .seconds(4))
         #expect(!FileManager.default.fileExists(atPath: marker.path))
     }
+
+    /// Each command used to need a second thread to finish, so enough of them at once froze for good.
+    @Test(.timeLimit(.minutes(1))) func manyCommandsAtOnceFinish() async throws {
+        let shell = Git(executable: URL(fileURLWithPath: "/bin/sh"))
+        let finished = try await withThrowingTaskGroup(of: Int.self) { group in
+            for _ in 0..<200 {
+                group.addTask { try await shell.run(["-c", "sleep 0.1; echo done"], in: URL(fileURLWithPath: "/"), timeout: 30).count }
+            }
+            return try await group.reduce(0) { $0 + ($1 == 5 ? 1 : 0) }
+        }
+        #expect(finished == 200)
+    }
+
+    @Test func passesLargeInputThrough() async throws {
+        let cat = Git(executable: URL(fileURLWithPath: "/bin/cat"))
+        let input = Data((0..<1_000_000).map { UInt8(truncatingIfNeeded: $0) })
+        #expect(try await cat.run([], in: URL(fileURLWithPath: "/"), input: input) == input)
+    }
+
+    @Test func survivesACommandThatIgnoresItsInput() async throws {
+        let shell = Git(executable: URL(fileURLWithPath: "/bin/sh"))
+        let input = Data(count: 1_000_000)
+        #expect(try await shell.run(["-c", "exec 0<&-; echo done"], in: URL(fileURLWithPath: "/"), input: input) == Data("done\n".utf8))
+    }
+
+    @Test func timeoutAppliesAfterOutputCloses() async throws {
+        let shell = Git(executable: URL(fileURLWithPath: "/bin/sh"))
+        await #expect(throws: GitError("Git took too long to answer.")) {
+            try await shell.run(["-c", "exec >&- 2>&-; sleep 20"], in: URL(fileURLWithPath: "/"), timeout: 0.3)
+        }
+    }
 }
