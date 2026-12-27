@@ -10,7 +10,7 @@ public struct GitError: LocalizedError, Sendable, Equatable {
 /// and is told to fail rather than ask, because there is no terminal to answer in.
 public struct Git: Sendable {
     public let executable: URL
-    private let environment: [String: String]
+    private var environment: [String: String]
     /// Asked for a sign-in when Git has none. The GitHub CLI answers for the hosts it is signed in to.
     private let fallbackHelper: String?
 
@@ -55,12 +55,30 @@ public struct Git: Sendable {
 
     @discardableResult
     public func run(_ arguments: [String], in directory: URL, input: Data? = nil, timeout: TimeInterval? = nil) async throws -> Data {
+        try await execute(arguments, in: directory, input: input, timeout: timeout)
+    }
+
+    /// Restrict object lookups to this Mac throughout patch collection.
+    var offline: Git {
+        var local = self
+        local.environment["GIT_NO_LAZY_FETCH"] = "1"
+        return local
+    }
+
+    /// A no-index diff exits 1 for differences. Other commands must still exit 0.
+    func patch(_ arguments: [String], in directory: URL, limit: Int) async throws -> Data {
+        try await execute(arguments, in: directory, input: nil, timeout: 10,
+                          limit: limit, difference: arguments.prefix(while: { $0 != "--" }).contains("--no-index"))
+    }
+
+    private func execute(_ arguments: [String], in directory: URL, input: Data?, timeout: TimeInterval?,
+                         limit: Int? = nil, difference: Bool = false) async throws -> Data {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
         process.currentDirectoryURL = directory
         process.environment = environment
-        let handle = ProcessHandle(process)
+        let handle = ProcessHandle(process, limit: limit, difference: difference)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 DispatchQueue.global(qos: .userInitiated).async {
@@ -83,7 +101,14 @@ private final class ProcessHandle: @unchecked Sendable {
     private var stopped = false
     private var timedOut = false
 
-    init(_ process: Process) { self.process = process }
+    private let limit: Int?
+    private let difference: Bool
+
+    init(_ process: Process, limit: Int?, difference: Bool) {
+        self.process = process
+        self.limit = limit
+        self.difference = difference
+    }
 
     func terminate() {
         lock.withLock {
@@ -108,7 +133,8 @@ private final class ProcessHandle: @unchecked Sendable {
         // Git may finish just before it is stopped. Then the work is done, and saying otherwise would be wrong.
         if wasStopped, process.terminationStatus != 0 { throw CancellationError() }
         if wasTimedOut { throw GitError("Git took too long to answer.") }
-        guard process.terminationStatus == 0 else {
+        if let limit, data.count > limit { throw DraftError.tooLarge }
+        guard process.terminationStatus == 0 || (difference && process.terminationStatus == 1 && errorData.isEmpty) else {
             let parts = [errorData, data].map { String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }
             throw GitError(parts.first { !$0.isEmpty } ?? "Git stopped with code \(process.terminationStatus).")
         }
@@ -164,6 +190,13 @@ private final class ProcessHandle: @unchecked Sendable {
             for index in outputs.indices where descriptors[index].fd >= 0 && descriptors[index].revents != 0 {
                 let count = read(descriptors[index].fd, &buffer, buffer.count)
                 if count > 0 {
+                    if index == 0, let limit, data[0].count + count > limit {
+                        data[0].append(contentsOf: buffer.prefix(limit + 1 - data[0].count))
+                        try? out.fileHandleForReading.close()
+                        try? err.fileHandleForReading.close()
+                        if process.isRunning { process.terminate() }
+                        return (data[0], data[1])
+                    }
                     data[index].append(contentsOf: buffer[..<count])
                 } else if count == 0 || errno != EINTR {
                     descriptors[index].fd = -1

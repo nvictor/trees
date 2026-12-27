@@ -6,7 +6,8 @@ struct CommitView: View {
     @Environment(\.appFont) private var appFont
     let item: RepoItem
     @Binding var isPresented: Bool
-    @State private var message = ""
+    @State private var draft = CommitDraft()
+    private var message: String { draft.message }
     /// Files left out of the commit. New changes that appear meanwhile are included.
     @State private var excluded: Set<String> = []
     @State private var isCommitting = false
@@ -19,7 +20,7 @@ struct CommitView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            TextField("Commit to \(item.branch)", text: $message, axis: .vertical)
+            TextField("Commit to \(item.branch)", text: Binding(get: { message }, set: { draft.edit($0) }), axis: .vertical)
                 .textFieldStyle(.plain)
                 .lineLimit(3...8)
                 .focused($isWriting)
@@ -27,6 +28,32 @@ struct CommitView: View {
                 .background(.background, in: .rect(cornerRadius: 10))
                 .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.primary.opacity(0.12)) }
                 .accessibilityLabel("Commit message")
+
+            if CommitDrafter.isLinked && !isCommitting {
+                HStack(spacing: 8) {
+                    if draft.request != nil {
+                        Text("Drafting…").foregroundStyle(.secondary)
+                        Button("Cancel draft") { draft.cancel() }
+                    } else if draft.canUndo {
+                        Button("Undo draft", systemImage: "arrow.uturn.backward") {
+                            draft.edit("")
+                            isWriting = true
+                        }
+                    } else {
+                        Button("Draft with Twig", systemImage: "pencil.line") { draft.start() }
+                            .disabled(chosen.isEmpty || !message.isEmpty)
+                            .help(message.isEmpty ? "Draft from the selected changes on this Mac" : "Clear the message to draft with Twig")
+                    }
+                    Spacer(minLength: 0)
+                }
+                .buttonStyle(.link)
+                .appFont(.detail)
+                if let notice = draft.notice {
+                    Text(notice).appFont(.detail).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
 
             ScrollView {
                 LazyVStack(spacing: 0) { ForEach(files) { row($0) } }
@@ -58,18 +85,39 @@ struct CommitView: View {
         .frame(width: 350 * appFont.layoutScale)
         .appFont(.body)
         .onAppear {
-            message = model.draft(for: item)
+            draft.edit(model.draft(for: item))
             // When something is staged already, start from that choice.
             if files.contains(where: \.isStaged) { excluded = Set(files.filter { !$0.isStaged }.map(\.path)) }
             isWriting = true
         }
+        .task(id: draft.request) { [request = draft.request] in
+            guard let request else { return }
+            let selection = chosen
+            let result: Result<String, Error>
+            do {
+                let subject = try await CommitDrafter.shared.suggest(in: item.repo, files: selection, git: model.git)
+                result = .success(subject)
+            } catch { result = .failure(error) }
+            guard !Task.isCancelled, isPresented, model.selectedID == item.id,
+                  draft.request == request, selection == chosen else { return }
+            draft.finish(request, result: result)
+            isWriting = true
+        }
+        .onChange(of: files) { if !isCommitting { draft.selectionChanged() } }
+        .onChange(of: item.status?.commit) { if !isCommitting { draft.selectionChanged() } }
+        .onChange(of: item.branch) { if !isCommitting { draft.selectionChanged() } }
+        .onChange(of: model.selectedID) { draft.cancel() }
+        .onDisappear { draft.cancel() }
         .onChange(of: message) { model.setDraft(message, for: item) }
         .onChange(of: files.isEmpty) { if files.isEmpty { isPresented = false } }
     }
 
     private func row(_ file: ChangedFile) -> some View {
         HStack(spacing: 6) {
-            Toggle(isOn: Binding { !excluded.contains(file.path) } set: { if $0 { excluded.remove(file.path) } else { excluded.insert(file.path) } }) {}
+            Toggle(isOn: Binding { !excluded.contains(file.path) } set: {
+                draft.selectionChanged()
+                if $0 { excluded.remove(file.path) } else { excluded.insert(file.path) }
+            }) {}
                 .toggleStyle(.checkbox)
                 .labelsHidden()
                 .accessibilityLabel("Include \(file.path)")
@@ -91,6 +139,7 @@ struct CommitView: View {
     }
 
     private func commit(push: Bool) {
+        draft.cancel()
         isCommitting = true
         Task {
             let done = await model.commit(item, files: chosen, message: message, push: push)

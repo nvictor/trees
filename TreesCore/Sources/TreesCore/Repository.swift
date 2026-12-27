@@ -147,9 +147,9 @@ public struct Repository: Identifiable, Hashable, Sendable {
     /// Commits the chosen files. What is staged in other files stays staged and is left out.
     public func commit(_ files: [ChangedFile], message: String, _ git: Git) async throws {
         guard !files.isEmpty else { throw GitError("Choose at least one file to commit.") }
-        let staged = Set(try await status(git).files.filter(\.isStaged).map(\.path))
+        let current = try await status(git)
         let messageFlags = ["commit", "--quiet", "--cleanup=whitespace", "-m", message]
-        if Set(files.map(\.path)) == staged {
+        if current.commitsIndex(files) {
             // Exactly what is staged: commit the index, so a partly staged file stays partly staged.
             try await git.run(messageFlags, in: url)
             return
@@ -157,7 +157,7 @@ public struct Repository: Identifiable, Hashable, Sendable {
         let new = Self.pathList(files.filter(\.isUntracked).map(\.path))
         if !new.isEmpty { try await git.run(["add"] + Self.fromInput, in: url, input: new) }
         do {
-            let paths = Self.pathList(files.flatMap { [$0.path] + ($0.originalPath.map { [$0] } ?? []) })
+            let paths = Self.pathList(files.commitPaths)
             try await git.run(messageFlags + ["--only"] + Self.fromInput, in: url, input: paths)
         } catch {
             // A hook refused, for example, or the commit was canceled. Put new files back the way they were.
