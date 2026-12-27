@@ -1,6 +1,7 @@
 import Foundation
 #if canImport(Twig)
 import Twig
+import TwigWeights
 #endif
 
 /// Shared, lazy inference off the main actor. Git access stays in Repository.
@@ -14,13 +15,18 @@ public actor CommitDrafter {
         #endif
     }
 
-    private let modelURL: URL
+    private let modelURL: URL?
     #if canImport(Twig)
     private var model: TwigModel?
     #endif
 
-    public init(modelURL: URL = URL.applicationSupportDirectory.appending(path: "Trees/paired-v2.twig")) {
+    /// Uses the model in the app unless given another one.
+    public init(modelURL: URL? = nil) {
+        #if canImport(Twig)
+        self.modelURL = modelURL ?? TwigWeights.url
+        #else
         self.modelURL = modelURL
+        #endif
     }
 
     public func suggest(in repo: Repository, files: [ChangedFile], git: Git) async throws -> String {
@@ -28,6 +34,7 @@ public actor CommitDrafter {
         guard !files.isEmpty else { throw DraftError.empty }
         #if canImport(Twig)
         if model == nil {
+            guard let modelURL else { throw DraftError.unavailable }
             do { model = try TwigModel(modelURL: modelURL) }
             catch { throw DraftError.unavailable }
         }

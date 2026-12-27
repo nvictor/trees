@@ -5,7 +5,7 @@ import Foundation
 // A checkout without the optional sibling package still builds the manual editor.
 let twig = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     .appendingPathComponent("../../twig").standardizedFileURL
-let hasTwig = FileManager.default.fileExists(atPath: twig.appendingPathComponent("Sources/Twig/Neural/TwigModel.swift").path)
+let hasTwig = FileManager.default.fileExists(atPath: twig.appendingPathComponent("Sources/TwigWeights/paired-v2.twig").path)
 
 let package = Package(
     name: "TreesCore",
@@ -13,7 +13,7 @@ let package = Package(
     products: [.library(name: "TreesCore", targets: ["TreesCore"])],
     dependencies: hasTwig ? [.package(path: "../../twig")] : [],
     targets: [
-        .target(name: "TreesCore", dependencies: hasTwig ? [.product(name: "Twig", package: "twig")] : []),
+        .target(name: "TreesCore", dependencies: hasTwig ? [.product(name: "Twig", package: "twig"), .product(name: "TwigWeights", package: "twig")] : []),
         .testTarget(name: "TreesCoreTests", dependencies: ["TreesCore"]),
     ],
     swiftLanguageModes: [.v5]

@@ -123,12 +123,10 @@ import Testing
         #expect(try await box.log() == "Manual message")
     }
 
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["TWIG_MODEL"] != nil))
+    @Test(.enabled(if: CommitDrafter.isLinked))
     func nativeDraftMatchesSelectedChanges() async throws {
         let box = try await Sandbox()
-        let path = try #require(ProcessInfo.processInfo.environment["TWIG_MODEL"])
-        #expect(CommitDrafter.isLinked)
-        let drafter = CommitDrafter(modelURL: URL(fileURLWithPath: path))
+        let drafter = CommitDrafter()
         try box.write("View.swift", "Button(\"Retry\") {}\n")
         try box.write("Other.swift", "Button(\"Cancel\") {}\n")
         var files = try await box.status().files.filter { $0.path == "View.swift" }
