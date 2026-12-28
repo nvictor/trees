@@ -69,7 +69,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: nvictor/twig
-          ref: 2dfd484c70cf21fb9bc73421fe2284bde3c0ca62
+          ref: 42e89921cafdabd3d33b38756a902be0da7539ba
           ssh-key: ${{ secrets.TWIG_DEPLOY_KEY }}
           persist-credentials: false
           path: twig
