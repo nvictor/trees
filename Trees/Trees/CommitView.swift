@@ -32,7 +32,7 @@ struct CommitView: View {
             if CommitDrafter.isLinked && !isCommitting {
                 HStack(spacing: 8) {
                     if draft.request != nil {
-                        Text("Drafting…").foregroundStyle(.secondary)
+                        Text("Drafting…").appFont(.detail).foregroundStyle(.secondary)
                         Button("Cancel draft") { draft.cancel() }
                     } else if draft.canUndo {
                         Button("Undo draft", systemImage: "arrow.uturn.backward") {
@@ -44,10 +44,8 @@ struct CommitView: View {
                             .disabled(chosen.isEmpty || !message.isEmpty)
                             .help(message.isEmpty ? "Draft from the selected changes on this Mac" : "Clear the message to draft with Twig")
                     }
-                    Spacer(minLength: 0)
                 }
-                .buttonStyle(.link)
-                .appFont(.detail)
+                .buttonStyle(PillStyle(fill: .clear, ink: .primary))
                 if let notice = draft.notice {
                     Text(notice).appFont(.detail).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
